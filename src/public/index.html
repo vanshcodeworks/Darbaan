@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Darbaan Agent Monitor</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <h1>Darbaan</h1>
+      <span class="subtitle">AI CI/CD Agent</span>
+    </div>
+    <div class="header-right">
+      <span class="status-badge" id="statusBadge">● Live</span>
+      <span id="refreshInfo">Refreshing in <span id="countdown">5</span>s</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="stats" id="stats">
+      <div class="stat-card total"><span class="stat-num" id="statTotal">0</span><span class="stat-label">Total</span></div>
+      <div class="stat-card pending"><span class="stat-num" id="statPending">0</span><span class="stat-label">Pending</span></div>
+      <div class="stat-card reviewed"><span class="stat-num" id="statReviewed">0</span><span class="stat-label">Reviewed</span></div>
+      <div class="stat-card merged"><span class="stat-num" id="statMerged">0</span><span class="stat-label">Merged</span></div>
+      <div class="stat-card rejected"><span class="stat-num" id="statRejected">0</span><span class="stat-label">Rejected</span></div>
+    </section>
+
+    <section class="table-section">
+      <div class="table-header">
+        <h2>Pull Requests</h2>
+        <button id="refreshBtn" onclick="fetchPRs()">↻ Refresh</button>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Repository</th>
+              <th>PR #</th>
+              <th>Author</th>
+              <th>Status</th>
+              <th>AI Decision</th>
+              <th>Created</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="prTableBody">
+            <tr><td colspan="7" class="loading">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="detailModal" class="modal hidden" onclick="closeModal(event)">
+    <div class="modal-content">
+      <span class="modal-close" onclick="closeModal()">&times;</span>
+      <h2 id="modalTitle">PR Details</h2>
+      <pre id="modalBody"></pre>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

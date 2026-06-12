@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: darbaan
+      POSTGRES_PASSWORD: darbaan
+      POSTGRES_DB: darbaan
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U darbaan"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql://darbaan:darbaan@db:5432/darbaan?schema=public"
+      PORT: "3000"
+      GITHUB_TOKEN: "${GITHUB_TOKEN}"
+      GITHUB_WEBHOOK_SECRET: "${GITHUB_WEBHOOK_SECRET}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY}"
+
+volumes:
+  pgdata:
