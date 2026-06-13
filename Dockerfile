@@ -18,6 +18,8 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
@@ -27,6 +29,10 @@ COPY --from=builder /app/node_modules/.prisma node_modules/.prisma
 COPY --from=builder /app/dist dist/
 COPY docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+RUN chown -R appuser:appgroup /app
+
+USER appuser
 
 EXPOSE 3000
 

@@ -3,25 +3,50 @@ import { connection } from "./services/queue";
 import { getPRDiff, parseRepoFullName, postPRComment, createPRReview, mergePR } from "./services/githubService";
 import { analyzeCodeDiffRouter } from "./services/AiService";
 import { createPullRequest, updatePullRequestStatus, upsertRepo, createReview, createFindings } from "./services/prService";
-import { scanDiff } from "./services/secretScanner";
-import { parseConfig, isIgnored } from "./services/darbaanConfig";
+import { scanDiff, hasBlockingSecrets, countSecretsBySeverity } from "./services/secretScanner";
+import { isIgnored } from "./services/darbaanConfig";
 import { evaluate } from "./services/policyEngine";
 import { calculateCost, recordUsage } from "./services/costTracker";
 import { notifySlack } from "./services/slackService";
+import { getInstallationOctokit, getRepoGithubId } from "./services/githubApp";
 import type { ReviewJobData } from "./services/queue";
+import type { Octokit } from "@octokit/rest";
 
 const worker = new Worker<ReviewJobData>(
   "pr-reviews",
   async (job) => {
-    const { repoFullName, prNumber, author } = job.data;
+    const { repoFullName, prNumber, headSha, author, installationId } = job.data;
     const { owner, repo } = parseRepoFullName(repoFullName);
 
     console.log(`[${job.id}] PR #${prNumber} in ${owner}/${repo}`);
 
-    const prRecord = await createPullRequest({ repoName: repoFullName, prNumber, author });
-    const repoRecord = await upsertRepo(repoFullName, owner, repo);
+    let repoGithubId: number | undefined;
+    try {
+      repoGithubId = await getRepoGithubId(owner, repo);
+    } catch {
+      console.log(`[${job.id}] Could not resolve repo GitHub ID — falling back to unscoped token`);
+    }
 
-    const diff = await getPRDiff(owner, repo, prNumber);
+    const gh: Octokit = await getInstallationOctokit(installationId, repoGithubId ? [repoGithubId] : undefined);
+
+    const prRecord = await createPullRequest({
+      repoName: repoFullName,
+      prNumber,
+      author,
+      githubInstallationId: installationId,
+    });
+    const repoRecord = await upsertRepo(repoFullName, owner, repo, installationId);
+
+    const repoConfig = repoRecord.config as any;
+    const config = repoConfig ?? {
+      review: { model: "nvidia/llama-3.3-nemotron-super-49b-v1", languages: [], ignore: ["**/*.lock", "dist/**", "**/__snapshots__/**", "**/*.min.*"], maxDiffLines: 4000 },
+      rules: [],
+      risk: { sensitivePaths: ["src/auth/**", "src/payments/**", "**/migrations/**", ".github/workflows/**"], neverMergePaths: ["src/auth/**", "src/payments/**"] },
+      actions: { autoMerge: { enabled: false, requireCiGreen: true, requireHumanApproval: false, maxRiskScore: 25, blockSensitivePaths: true }, requestChangesOn: { minSeverity: "high" } },
+      slack: { channel: "#code-review", notifyOn: ["request_changes", "auto_merge", "secret_detected", "error"] },
+    };
+
+    const diff = await getPRDiff(owner, repo, prNumber, gh);
     const changedFiles: string[] = [];
     const fileLines = diff.split("\n");
 
@@ -34,26 +59,43 @@ const worker = new Worker<ReviewJobData>(
 
     const secrets = scanDiff(diff);
     if (secrets.length > 0) {
+      const { critical, high } = countSecretsBySeverity(secrets);
+      const blocking = hasBlockingSecrets(secrets);
+
       const secretDetails = secrets.map((s) =>
-        `- \`${s.file}:${s.line}\` — **${s.type}** detected`
+        `- \`${s.file}:${s.line}\` — **[${s.severity}] ${s.type}** detected`
       ).join("\n");
 
+      const severityBadge = critical > 0
+        ? "🚨 CRITICAL"
+        : high > 0
+        ? "⚠️ HIGH"
+        : "🔶 MEDIUM";
+
       await postPRComment(owner, repo, prNumber,
-        `## 🚨 Darbaan — Secrets Detected\n\n${secretDetails}\n\nPlease remove these secrets immediately.`
+        `## ${severityBadge} — Darbaan Blocked Secrets\n\n${secretDetails}\n\n**${secrets.length} secret(s) blocked** — please remove immediately before this PR can proceed.`,
+        gh
       );
 
       await createReview({
         prId: prRecord.id,
         repoId: repoRecord.id,
         prNumber,
+        headSha,
         author,
         status: "COMPLETED",
-        action: "request_changes",
-        summary: `Secrets detected: ${secrets.length}`,
+        action: blocking ? "request_changes" : "comment_only",
+        summary: `${secrets.length} secret(s) detected (${critical} critical, ${high} high)`,
       });
 
-      await updatePullRequestStatus(prRecord.id, "REJECTED", JSON.stringify(secrets));
-      console.log(`[${job.id}] Secrets found — rejecting`);
+      const sanitizedSecrets = secrets.map(({ contextHash: _, ...rest }) => ({
+        file: rest.file,
+        line: rest.line,
+        type: rest.type,
+        severity: rest.severity,
+      }));
+      await updatePullRequestStatus(prRecord.id, "REJECTED", JSON.stringify(sanitizedSecrets));
+      console.log(`[${job.id}] ${secrets.length} secrets found — ${blocking ? "blocking" : "warning"}`);
 
       await notifySlack(repoFullName, prNumber, author,
         { action: "request_changes", reason: `${secrets.length} secret(s) detected` },
@@ -63,14 +105,6 @@ const worker = new Worker<ReviewJobData>(
       return;
     }
 
-    let config = {
-      review: { model: "gemini-2.0-flash", languages: [], ignore: [], maxDiffLines: 4000 },
-      rules: [],
-      risk: { sensitivePaths: ["src/auth/**", "src/payments/**"], neverMergePaths: [] },
-      actions: { autoMerge: { enabled: false, requireCiGreen: true, requireHumanApproval: false, maxRiskScore: 25, blockSensitivePaths: true }, requestChangesOn: { minSeverity: "high" } },
-      slack: { channel: "#code-review", notifyOn: ["request_changes", "auto_merge", "secret_detected", "error"] },
-    };
-
     const filteredFiles = changedFiles.filter((f) => !isIgnored(f, config.review.ignore));
     const filteredDiff = diff.split("\n").filter((line, i) => {
       if (i === 0) return true;
@@ -79,14 +113,14 @@ const worker = new Worker<ReviewJobData>(
       return true;
     }).join("\n");
 
-    const analysis = await analyzeCodeDiffRouter(filteredDiff, config.rules, changedFiles);
+    const analysis = await analyzeCodeDiffRouter(filteredDiff, config.rules, changedFiles, repoRecord.id, config.review.maxDiffLines);
     console.log(`[${job.id}] AI review complete: model=${analysis.modelUsed}, risk=${analysis.riskScore}, findings=${analysis.findings.length}`);
 
     const reviewRecord = await createReview({
       prId: prRecord.id,
       repoId: repoRecord.id,
       prNumber,
-      headSha: null as any,
+      headSha,
       author,
       status: "COMPLETED",
       riskScore: analysis.riskScore,
@@ -102,7 +136,14 @@ const worker = new Worker<ReviewJobData>(
     await recordUsage(repoRecord.id, analysis.modelUsed, analysis.tokensIn, analysis.tokensOut, analysis.costUsd);
 
     const ciGreen = true;
-    const decision = evaluate(analysis.riskScore, analysis.findings, filteredFiles, config, ciGreen);
+    const decision = evaluate({
+      riskScore: analysis.riskScore,
+      findings: analysis.findings,
+      changedFiles: filteredFiles,
+      config,
+      ciGreen,
+      prCategory: analysis.prCategory,
+    });
     console.log(`[${job.id}] Policy decision: ${decision.action} — ${decision.reason}`);
 
     const summaryComment = [
@@ -131,24 +172,24 @@ const worker = new Worker<ReviewJobData>(
         .map((f) => ({ path: f.file, line: f.line, body: `[${f.severity}] ${f.message}` }));
 
       if (inlineComments.length > 0) {
-        await createPRReview(owner, repo, prNumber, inlineComments);
+        await createPRReview(owner, repo, prNumber, inlineComments, gh);
       } else {
-        await postPRComment(owner, repo, prNumber, summaryComment);
+        await postPRComment(owner, repo, prNumber, summaryComment, gh);
       }
 
       await updatePullRequestStatus(prRecord.id, "REJECTED", JSON.stringify(analysis.findings));
     } else if (decision.action === "approve") {
       try {
-        await mergePR(owner, repo, prNumber);
-        await postPRComment(owner, repo, prNumber, "Darbaan has verified and merged this PR.");
+        await mergePR(owner, repo, prNumber, gh);
+        await postPRComment(owner, repo, prNumber, "Darbaan has verified and merged this PR.", gh);
         await updatePullRequestStatus(prRecord.id, "MERGED");
       } catch (err) {
         console.error(`[${job.id}] Merge failed:`, err);
-        await postPRComment(owner, repo, prNumber, summaryComment);
+        await postPRComment(owner, repo, prNumber, summaryComment, gh);
         await updatePullRequestStatus(prRecord.id, "REVIEWED", `Merge failed: ${err}`);
       }
     } else {
-      await postPRComment(owner, repo, prNumber, summaryComment);
+      await postPRComment(owner, repo, prNumber, summaryComment, gh);
       await updatePullRequestStatus(prRecord.id, "REVIEWED", JSON.stringify(analysis.findings));
     }
 

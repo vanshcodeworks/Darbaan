@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: darbaan
-      POSTGRES_PASSWORD: darbaan
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
       POSTGRES_DB: darbaan
     ports:
       - "5432:5432"
@@ -37,8 +37,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
     environment:
-      DATABASE_URL: "postgresql://darbaan:darbaan@db:5432/darbaan?schema=public"
+      DATABASE_URL: "postgresql://darbaan:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/darbaan?schema=public"
       REDIS_URL: "redis://redis:6379"
       PORT: "3000"
       GITHUB_TOKEN: "${GITHUB_TOKEN}"
@@ -46,6 +49,9 @@ services:
       NVIDIA_API_KEY: "${NVIDIA_API_KEY}"
       SLACK_BOT_TOKEN: "${SLACK_BOT_TOKEN}"
       SLACK_SIGNING_SECRET: "${SLACK_SIGNING_SECRET}"
+      PUBLIC_URL: "${PUBLIC_URL}"
+      npm_config_cache: "/tmp/.npm"
+      PRISMA_CLIENT_NO_GENERATE: "true"
 
   worker:
     build: .
@@ -56,14 +62,20 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
     environment:
-      DATABASE_URL: "postgresql://darbaan:darbaan@db:5432/darbaan?schema=public"
+      DATABASE_URL: "postgresql://darbaan:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/darbaan?schema=public"
       REDIS_URL: "redis://redis:6379"
       GITHUB_TOKEN: "${GITHUB_TOKEN}"
       GITHUB_WEBHOOK_SECRET: "${GITHUB_WEBHOOK_SECRET}"
       NVIDIA_API_KEY: "${NVIDIA_API_KEY}"
       SLACK_BOT_TOKEN: "${SLACK_BOT_TOKEN}"
       SLACK_SIGNING_SECRET: "${SLACK_SIGNING_SECRET}"
+      PUBLIC_URL: "${PUBLIC_URL}"
+      npm_config_cache: "/tmp/.npm"
+      PRISMA_CLIENT_NO_GENERATE: "true"
 
 volumes:
   pgdata:

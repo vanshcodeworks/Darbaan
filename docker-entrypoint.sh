@@ -1,9 +1,6 @@
 #!/bin/sh
 set -e
 
-echo "[entrypoint] Generating Prisma client..."
-npx prisma generate
-
 echo "[entrypoint] Running database migrations..."
 for i in $(seq 1 5); do
   if npx prisma db push 2>/dev/null; then

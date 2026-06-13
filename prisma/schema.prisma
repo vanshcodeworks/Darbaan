@@ -40,35 +40,76 @@ enum FindingCategory {
 }
 
 model PullRequest {
-  id         String             @id @default(uuid()) @db.Uuid
-  repoName   String
-  prNumber   Int
-  author     String
-  status     PullRequestStatus  @default(PENDING)
-  aiDecision String?
-  createdAt  DateTime           @default(now())
-  updatedAt  DateTime           @updatedAt
+  id                    String             @id @default(uuid()) @db.Uuid
+  repoName              String
+  prNumber              Int
+  author                String
+  status                PullRequestStatus  @default(PENDING)
+  aiDecision            String?
+  githubInstallationId  BigInt?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
   reviews Review[]
 
+  @@index([githubInstallationId])
   @@map("pull_requests")
 }
 
 model Repo {
-  id        String   @id @default(uuid()) @db.Uuid
-  fullName  String   @unique
-  owner     String
-  name      String
-  config    Json?
-  enabled   Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                   String   @id @default(uuid()) @db.Uuid
+  fullName             String   @unique
+  owner                String
+  name                 String
+  config               Json?
+  githubInstallationId BigInt?
+  enabled              Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   reviews        Review[]
   slackLinks     SlackLink[]
   feedbackEvents FeedbackEvent[]
+  tuning         RepoTuning[]
+  falsePositives FalsePositive[]
+  usage          Usage[]
 
   @@map("repos")
+}
+
+model RepoTuning {
+  id                String   @id @default(uuid()) @db.Uuid
+  repoId            String   @db.Uuid
+  framework         String   @default("other")
+  falsePositiveCount Int     @default(0)
+  totalFindings     Int     @default(0)
+  contextModifiers  String[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  repo Repo @relation(fields: [repoId], references: [id])
+
+  @@unique([repoId, framework])
+  @@map("repo_tuning")
+}
+
+model FalsePositive {
+  id         String   @id @default(uuid()) @db.Uuid
+  repoId     String   @db.Uuid
+  reviewId   String?  @db.Uuid
+  findingId  String?  @db.Uuid
+  prNumber   Int
+  file       String
+  line       Int?
+  category   String
+  message    String
+  reason     String   // "resolved_no_change" | "dismissed" | "feedback"
+  createdAt  DateTime @default(now())
+
+  repo Repo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  review Review? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@map("false_positives")
 }
 
 model Review {
@@ -90,9 +131,10 @@ model Review {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
-  pr        PullRequest @relation(fields: [prId], references: [id])
-  repo      Repo        @relation(fields: [repoId], references: [id])
+  pr        PullRequest @relation(fields: [prId], references: [id], onDelete: Cascade)
+  repo      Repo        @relation(fields: [repoId], references: [id], onDelete: Cascade)
   findings  Finding[]
+  falsePositives FalsePositive[]
 
   @@map("reviews")
 }
@@ -110,7 +152,7 @@ model Finding {
   feedback   String?
   createdAt  DateTime        @default(now())
 
-  review        Review          @relation(fields: [reviewId], references: [id])
+  review        Review          @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   feedbackEvents FeedbackEvent[]
 
   @@map("findings")
@@ -125,7 +167,7 @@ model SlackLink {
   notifyOn    String[]
   createdAt   DateTime @default(now())
 
-  repo Repo @relation(fields: [repoId], references: [id])
+  repo Repo @relation(fields: [repoId], references: [id], onDelete: Cascade)
 
   @@map("slack_links")
 }
@@ -140,6 +182,8 @@ model Usage {
   costUsd   Float
   count     Int      @default(1)
 
+  repo Repo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
   @@unique([repoId, date, model])
   @@map("usage")
 }
@@ -153,8 +197,8 @@ model FeedbackEvent {
   comment    String?
   createdAt  DateTime @default(now())
 
-  repo    Repo     @relation(fields: [repoId], references: [id])
-  finding Finding? @relation(fields: [findingId], references: [id])
+  repo    Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  finding Finding? @relation(fields: [findingId], references: [id], onDelete: SetNull)
 
   @@map("feedback_events")
 }

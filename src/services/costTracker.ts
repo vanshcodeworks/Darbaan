@@ -1,11 +1,18 @@
 import prisma from "../config/database";
+import { UnauthorizedError } from "./prService";
 
 const MODEL_COST_PER_1M_INPUT: Record<string, number> = {
   "gemini-2.0-flash": 1.50,
   "gemini-2.0-flash-lite": 0.10,
   "gemini-3.1-pro": 10.00,
   "meta/llama-3.3-nemotron-super-49b": 0.50,
+  "nvidia/llama-3.3-nemotron-super-49b-v1": 0.50,
   "moonshotai/kimi-k2.6": 1.20,
+  "gpt-4o-mini": 0.15,
+  "gpt-4o": 2.50,
+  "claude-haiku-3-5-20241022": 0.80,
+  "claude-sonnet-4-20250514": 3.00,
+  "llama3": 0,
 };
 
 const MODEL_COST_PER_1M_OUTPUT: Record<string, number> = {
@@ -13,7 +20,13 @@ const MODEL_COST_PER_1M_OUTPUT: Record<string, number> = {
   "gemini-2.0-flash-lite": 0.40,
   "gemini-3.1-pro": 40.00,
   "meta/llama-3.3-nemotron-super-49b": 2.00,
+  "nvidia/llama-3.3-nemotron-super-49b-v1": 2.00,
   "moonshotai/kimi-k2.6": 5.00,
+  "gpt-4o-mini": 0.60,
+  "gpt-4o": 10.00,
+  "claude-haiku-3-5-20241022": 4.00,
+  "claude-sonnet-4-20250514": 15.00,
+  "llama3": 0,
 };
 
 export const calculateCost = (
@@ -67,12 +80,18 @@ export const getUsage = (repoId: string, days: number = 30) => {
   });
 };
 
-export const getTotalUsage = (days: number = 30) => {
+export const getTotalUsage = async (days: number = 30, installationId?: number | bigint | null) => {
+  if (!installationId) throw new UnauthorizedError();
   const since = new Date();
   since.setDate(since.getDate() - days);
 
+  const repoIds = await prisma.repo.findMany({
+    where: { githubInstallationId: installationId },
+    select: { id: true },
+  });
+
   return prisma.usage.findMany({
-    where: { date: { gte: since } },
+    where: { repoId: { in: repoIds.map((r) => r.id) }, date: { gte: since } },
     orderBy: { date: "asc" },
   });
 };

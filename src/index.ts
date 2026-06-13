@@ -16,6 +16,10 @@ app.use(
 app.use("/api", routes);
 app.use(express.static(path.join(__dirname, "..", "src", "public")));
 
+app.get("/app*", (_req, res) => {
+  res.sendFile(path.join(__dirname, "..", "src", "public", "app", "index.html"));
+});
+
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "darbaan", version: "1.0.0" });
 });

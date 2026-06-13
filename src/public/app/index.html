@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Darbaan — Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css"/>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand">
+      <a href="/" style="color:inherit;text-decoration:none;display:flex;align-items:center;gap:8px;">
+        <span class="nav-logo">&#9650;</span>
+        <span class="nav-title">Darbaan</span>
+      </a>
+    </div>
+    <div class="nav-tabs" id="appNav">
+      <button class="nav-tab" data-view="dashboard" onclick="navigate('dashboard')">Dashboard</button>
+      <button class="nav-tab" data-view="repos" onclick="navigate('repos')">Repositories</button>
+      <button class="nav-tab" data-view="setup" onclick="navigate('setup')">Setup</button>
+    </div>
+    <div class="nav-right">
+      <span class="live-badge" id="statusBadge">&#9679; Live</span>
+      <a href="/" class="btn btn-sm btn-ghost">&#8592; Home</a>
+    </div>
+  </nav>
+
+  <main id="appContent">
+    <div class="loading-screen">Loading...</div>
+  </main>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="modal hidden" onclick="closeModal(event)">
+    <div class="modal-content">
+      <span class="modal-close" onclick="closeModal()">&times;</span>
+      <h2 id="modalTitle">Details</h2>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Feedback Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
