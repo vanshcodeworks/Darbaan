@@ -12,9 +12,15 @@ app.use(
     },
   })
 );
+
 app.use("/api", routes);
 app.use(express.static(path.join(__dirname, "..", "src", "public")));
 
+app.get("/api/health", (_req, res) => {
+  res.json({ status: "ok", service: "darbaan", version: "1.0.0" });
+});
+
 app.listen(env.port, () => {
-  console.log(`Darbaan server running on port ${env.port}`);
+  console.log(`Darbaan running on port ${env.port}`);
+  console.log(`Dashboard: http://localhost:${env.port}`);
 });

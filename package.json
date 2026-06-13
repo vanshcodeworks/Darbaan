@@ -7,21 +7,28 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "worker": "ts-node-dev --respawn --transpile-only src/worker.ts",
+    "worker:start": "node dist/worker.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
     "@octokit/rest": "^22.0.1",
     "@octokit/webhooks": "^14.2.0",
     "@prisma/client": "^6.6.0",
+    "@slack/bolt": "^4.7.3",
+    "bullmq": "^5.78.0",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "ioredis": "^5.11.1",
+    "js-yaml": "^4.2.0",
+    "openai": "^6.42.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.1",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.14.1",
     "prisma": "^6.6.0",
     "ts-node-dev": "^2.0.0",

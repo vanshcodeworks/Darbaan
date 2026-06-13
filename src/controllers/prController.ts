@@ -34,3 +34,24 @@ export const updateStatus = async (req: Request, res: Response) => {
   const pr = await prService.updatePullRequestStatus(req.params.id as string, status, aiDecision);
   res.json(pr);
 };
+
+export const getStats = async (_req: Request, res: Response) => {
+  const stats = await prService.getStats();
+  res.json(stats);
+};
+
+export const getFeedback = async (req: Request, res: Response) => {
+  const days = parseInt(req.query.days as string) || 30;
+  const feedback = await prService.getFeedback(days);
+  res.json(feedback);
+};
+
+export const submitFeedback = async (req: Request, res: Response) => {
+  const { repoId, findingId, reviewId, feedback, comment } = req.body;
+  if (!repoId || !feedback) {
+    res.status(400).json({ error: "repoId and feedback are required" });
+    return;
+  }
+  const result = await prService.submitFeedback({ repoId, findingId, reviewId, feedback, comment });
+  res.status(201).json(result);
+};

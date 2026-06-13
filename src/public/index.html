@@ -3,61 +3,124 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Darbaan Agent Monitor</title>
+  <title>Darbaan — AI Gatekeeper</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css"/>
 </head>
 <body>
-  <header>
-    <div class="header-left">
-      <h1>Darbaan</h1>
-      <span class="subtitle">AI CI/CD Agent</span>
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="nav-logo">▲</span>
+      <span class="nav-title">Darbaan</span>
+      <span class="nav-subtitle">AI Gatekeeper</span>
     </div>
-    <div class="header-right">
-      <span class="status-badge" id="statusBadge">● Live</span>
-      <span id="refreshInfo">Refreshing in <span id="countdown">5</span>s</span>
+    <div class="nav-right">
+      <span class="live-badge" id="statusBadge">● Live</span>
+      <span class="refresh-info">Refreshing in <span id="countdown">5</span>s</span>
+      <button class="btn btn-sm" onclick="fetchAll()">↻</button>
     </div>
-  </header>
+  </nav>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
+    <button class="tab" data-tab="prs" onclick="switchTab('prs')">Pull Requests</button>
+    <button class="tab" data-tab="insights" onclick="switchTab('insights')">Insights</button>
+    <button class="tab" data-tab="cost" onclick="switchTab('cost')">Cost</button>
+  </div>
 
   <main>
-    <section class="stats" id="stats">
-      <div class="stat-card total"><span class="stat-num" id="statTotal">0</span><span class="stat-label">Total</span></div>
-      <div class="stat-card pending"><span class="stat-num" id="statPending">0</span><span class="stat-label">Pending</span></div>
-      <div class="stat-card reviewed"><span class="stat-num" id="statReviewed">0</span><span class="stat-label">Reviewed</span></div>
-      <div class="stat-card merged"><span class="stat-num" id="statMerged">0</span><span class="stat-label">Merged</span></div>
-      <div class="stat-card rejected"><span class="stat-num" id="statRejected">0</span><span class="stat-label">Rejected</span></div>
+    <!-- OVERVIEW TAB -->
+    <section id="tab-overview" class="tab-content active">
+      <div class="hero-stats" id="heroStats">
+        <div class="hero-card"><div class="hero-num" id="hTotal">—</div><div class="hero-label">PRs Reviewed</div></div>
+        <div class="hero-card"><div class="hero-num" id="hIssues">—</div><div class="hero-label">Issues Caught</div></div>
+        <div class="hero-card"><div class="hero-num" id="hAutoMerged">—</div><div class="hero-label">Auto-Merged</div></div>
+        <div class="hero-card"><div class="hero-num" id="hAvgTime">—</div><div class="hero-label">Avg Review Time</div></div>
+        <div class="hero-card"><div class="hero-num" id="hTimeSaved">—</div><div class="hero-label">Time Saved (est)</div></div>
+        <div class="hero-card"><div class="hero-num" id="hCost">—</div><div class="hero-label">Total Cost</div></div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card total"><div class="stat-num" id="statTotal">0</div><div class="stat-label">Total</div></div>
+        <div class="stat-card pending"><div class="stat-num" id="statPending">0</div><div class="stat-label">Pending</div></div>
+        <div class="stat-card reviewed"><div class="stat-num" id="statReviewed">0</div><div class="stat-label">Reviewed</div></div>
+        <div class="stat-card merged"><div class="stat-num" id="statMerged">0</div><div class="stat-label">Merged</div></div>
+        <div class="stat-card rejected"><div class="stat-num" id="statRejected">0</div><div class="stat-label">Rejected</div></div>
+      </div>
+
+      <div class="chart-section">
+        <h3>Reviews Today: <span id="reviewsToday">0</span> &middot; Avg Risk Score: <span id="avgRiskScore">0</span>/100</h3>
+        <div class="bar-chart" id="statusChart"></div>
+      </div>
     </section>
 
-    <section class="table-section">
-      <div class="table-header">
-        <h2>Pull Requests</h2>
-        <button id="refreshBtn" onclick="fetchPRs()">↻ Refresh</button>
+    <!-- PR LIST TAB -->
+    <section id="tab-prs" class="tab-content">
+      <div class="section-header">
+        <input class="search-input" id="searchInput" placeholder="Search repository or author..." oninput="filterPRs()"/>
+        <select class="filter-select" id="statusFilter" onchange="filterPRs()">
+          <option value="">All Statuses</option>
+          <option value="PENDING">Pending</option>
+          <option value="REVIEWED">Reviewed</option>
+          <option value="MERGED">Merged</option>
+          <option value="REJECTED">Rejected</option>
+        </select>
       </div>
       <div class="table-wrapper">
         <table>
           <thead>
             <tr>
-              <th>Repository</th>
-              <th>PR #</th>
-              <th>Author</th>
-              <th>Status</th>
-              <th>AI Decision</th>
-              <th>Created</th>
-              <th></th>
+              <th>Repository</th><th>PR #</th><th>Author</th><th>Status</th><th>Risk</th><th>Findings</th><th>AI Decision</th><th>Created</th><th></th>
             </tr>
           </thead>
-          <tbody id="prTableBody">
-            <tr><td colspan="7" class="loading">Loading...</td></tr>
-          </tbody>
+          <tbody id="prTableBody"><tr><td colspan="9" class="loading">Loading...</td></tr></tbody>
         </table>
+      </div>
+    </section>
+
+    <!-- INSIGHTS TAB -->
+    <section id="tab-insights" class="tab-content">
+      <div class="insights-grid">
+        <div class="insight-card">
+          <h3>Issue Categories</h3>
+          <div id="categoryChart" class="mini-chart"></div>
+        </div>
+        <div class="insight-card">
+          <h3>Severity Breakdown</h3>
+          <div id="severityChart" class="mini-chart"></div>
+        </div>
+        <div class="insight-card">
+          <h3>Recent Feedback</h3>
+          <div id="feedbackList" class="feedback-list"><p class="muted">No feedback yet</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COST TAB -->
+    <section id="tab-cost" class="tab-content">
+      <div class="cost-header">
+        <div class="cost-total-card">
+          <span class="cost-label">Total Spent</span>
+          <span class="cost-value" id="totalCost">$0.00</span>
+        </div>
+        <div class="cost-total-card">
+          <span class="cost-label">Est. Time Saved</span>
+          <span class="cost-value" id="timeSaved">0 min</span>
+        </div>
+      </div>
+      <div id="costChart" class="chart-area">
+        <p class="muted">Cost data will appear after reviews are processed.</p>
       </div>
     </section>
   </main>
 
+  <!-- DETAIL MODAL -->
   <div id="detailModal" class="modal hidden" onclick="closeModal(event)">
     <div class="modal-content">
       <span class="modal-close" onclick="closeModal()">&times;</span>
       <h2 id="modalTitle">PR Details</h2>
-      <pre id="modalBody"></pre>
+      <div id="modalBody"></div>
     </div>
   </div>
 

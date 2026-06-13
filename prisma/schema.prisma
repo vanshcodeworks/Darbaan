@@ -14,6 +14,31 @@ enum PullRequestStatus {
   REJECTED
 }
 
+enum ReviewStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum FindingSeverity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FindingCategory {
+  BUG
+  SECURITY
+  PERFORMANCE
+  STYLE
+  TEST
+  DOCS
+  SECRET
+}
+
 model PullRequest {
   id         String             @id @default(uuid()) @db.Uuid
   repoName   String
@@ -24,5 +49,112 @@ model PullRequest {
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
+  reviews Review[]
+
   @@map("pull_requests")
+}
+
+model Repo {
+  id        String   @id @default(uuid()) @db.Uuid
+  fullName  String   @unique
+  owner     String
+  name      String
+  config    Json?
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reviews        Review[]
+  slackLinks     SlackLink[]
+  feedbackEvents FeedbackEvent[]
+
+  @@map("repos")
+}
+
+model Review {
+  id          String       @id @default(uuid()) @db.Uuid
+  prId        String       @db.Uuid
+  repoId      String       @db.Uuid
+  prNumber    Int
+  headSha     String?
+  author      String
+  status      ReviewStatus @default(PENDING)
+  riskScore   Int?
+  action      String?
+  modelUsed   String?
+  latencyMs   Int?
+  tokensIn    Int?
+  tokensOut   Int?
+  costUsd     Float?
+  summary     String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  pr        PullRequest @relation(fields: [prId], references: [id])
+  repo      Repo        @relation(fields: [repoId], references: [id])
+  findings  Finding[]
+
+  @@map("reviews")
+}
+
+model Finding {
+  id         String          @id @default(uuid()) @db.Uuid
+  reviewId   String          @db.Uuid
+  file       String
+  line       Int?
+  severity   FindingSeverity
+  category   FindingCategory
+  message    String
+  suggestion String?
+  resolved   Boolean         @default(false)
+  feedback   String?
+  createdAt  DateTime        @default(now())
+
+  review        Review          @relation(fields: [reviewId], references: [id])
+  feedbackEvents FeedbackEvent[]
+
+  @@map("findings")
+}
+
+model SlackLink {
+  id          String   @id @default(uuid()) @db.Uuid
+  repoId      String   @db.Uuid
+  channel     String
+  teamId      String?
+  accessToken String?
+  notifyOn    String[]
+  createdAt   DateTime @default(now())
+
+  repo Repo @relation(fields: [repoId], references: [id])
+
+  @@map("slack_links")
+}
+
+model Usage {
+  id        String   @id @default(uuid()) @db.Uuid
+  repoId    String   @db.Uuid
+  date      DateTime
+  model     String
+  tokensIn  Int
+  tokensOut Int
+  costUsd   Float
+  count     Int      @default(1)
+
+  @@unique([repoId, date, model])
+  @@map("usage")
+}
+
+model FeedbackEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  repoId     String   @db.Uuid
+  findingId  String?  @db.Uuid
+  reviewId   String?  @db.Uuid
+  feedback   String
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  repo    Repo     @relation(fields: [repoId], references: [id])
+  finding Finding? @relation(fields: [findingId], references: [id])
+
+  @@map("feedback_events")
 }

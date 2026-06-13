@@ -22,9 +22,13 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY prisma/ prisma/
+COPY src/public/ src/public/
 COPY --from=builder /app/node_modules/.prisma node_modules/.prisma
 COPY --from=builder /app/dist dist/
+COPY docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma generate && npx prisma db push && node dist/index.js"]
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["node", "dist/index.js"]

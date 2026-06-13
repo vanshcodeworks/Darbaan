@@ -1,7 +1,6 @@
 import { Octokit } from "@octokit/rest";
 import { Webhooks } from "@octokit/webhooks";
 import { env } from "../config/env";
-import type { InlineComment } from "./AiService";
 
 const octokit = new Octokit({ auth: env.githubToken });
 
@@ -33,18 +32,14 @@ export const createPRReview = async (
   repoOwner: string,
   repoName: string,
   prNumber: number,
-  comments: InlineComment[]
+  comments: { path: string; line: number; body: string }[]
 ) => {
   return octokit.rest.pulls.createReview({
     owner: repoOwner,
     repo: repoName,
     pull_number: prNumber,
     event: "REQUEST_CHANGES",
-    comments: comments.map((c) => ({
-      path: c.path,
-      line: c.line,
-      body: c.body,
-    })),
+    comments,
   });
 };
 

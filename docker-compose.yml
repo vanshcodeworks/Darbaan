@@ -16,6 +16,17 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   app:
     build: .
     restart: unless-stopped
@@ -24,12 +35,35 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: "postgresql://darbaan:darbaan@db:5432/darbaan?schema=public"
+      REDIS_URL: "redis://redis:6379"
       PORT: "3000"
       GITHUB_TOKEN: "${GITHUB_TOKEN}"
       GITHUB_WEBHOOK_SECRET: "${GITHUB_WEBHOOK_SECRET}"
-      GEMINI_API_KEY: "${GEMINI_API_KEY}"
+      NVIDIA_API_KEY: "${NVIDIA_API_KEY}"
+      SLACK_BOT_TOKEN: "${SLACK_BOT_TOKEN}"
+      SLACK_SIGNING_SECRET: "${SLACK_SIGNING_SECRET}"
+
+  worker:
+    build: .
+    command: ["node", "dist/worker.js"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql://darbaan:darbaan@db:5432/darbaan?schema=public"
+      REDIS_URL: "redis://redis:6379"
+      GITHUB_TOKEN: "${GITHUB_TOKEN}"
+      GITHUB_WEBHOOK_SECRET: "${GITHUB_WEBHOOK_SECRET}"
+      NVIDIA_API_KEY: "${NVIDIA_API_KEY}"
+      SLACK_BOT_TOKEN: "${SLACK_BOT_TOKEN}"
+      SLACK_SIGNING_SECRET: "${SLACK_SIGNING_SECRET}"
 
 volumes:
   pgdata:
